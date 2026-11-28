@@ -61,6 +61,63 @@ export async function createRazorpayOrder(input: {
   return (await res.json()) as RazorpayOrder;
 }
 
+function authHeader() {
+  return `Basic ${Buffer.from(
+    `${process.env.RAZORPAY_KEY_ID}:${process.env.RAZORPAY_KEY_SECRET}`,
+  ).toString("base64")}`;
+}
+
+export type RazorpayPayment = {
+  id: string;
+  order_id: string | null;
+  amount: number;
+  currency: string;
+  status: "created" | "authorized" | "captured" | "refunded" | "failed";
+  captured: boolean;
+  error_description: string | null;
+  created_at: number;
+};
+
+/** All payment attempts made against an order (a guest may retry inside one checkout). */
+export async function fetchOrderPayments(orderId: string): Promise<RazorpayPayment[]> {
+  const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}/payments`, {
+    headers: { Authorization: authHeader() },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    console.error("Razorpay order payments fetch failed", res.status, await res.text());
+    throw new Error("Could not check the payment status.");
+  }
+  const body = (await res.json()) as { items: RazorpayPayment[] };
+  return body.items ?? [];
+}
+
+/** Captures an authorized payment. Uncaptured payments are refunded by Razorpay after a few days. */
+export async function capturePayment(paymentId: string, amountPaise: number) {
+  const res = await fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(paymentId)}/capture`, {
+    method: "POST",
+    headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+    body: JSON.stringify({ amount: amountPaise, currency: "INR" }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    // Already captured (e.g. by auto-capture or a parallel request) is fine.
+    if (/already been captured/i.test(text)) return;
+    console.error("Razorpay capture failed", res.status, text);
+    throw new Error("Could not capture the payment.");
+  }
+}
+
+/** Turns Razorpay's failure text into something a wedding guest can act on. */
+export function friendlyFailure(description: string | null | undefined) {
+  const d = description ?? "";
+  if (/website does not match/i.test(d)) {
+    return "Payments aren't switched on for this website yet. No money was taken. Please let the couple know.";
+  }
+  return `${d || "The payment didn't go through."} No money was taken. You can try again.`;
+}
+
 function safeEqualHex(expected: string, received: string) {
   const a = Buffer.from(expected, "utf8");
   const b = Buffer.from(received, "utf8");

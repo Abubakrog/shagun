@@ -1,4 +1,6 @@
-import { markOrderFailed, markOrderPaid } from "@/lib/payments";
+import { eq } from "drizzle-orm";
+import { getDb, schema } from "@/db";
+import { markOrderFailed, markOrderPaid, reconcileOrder } from "@/lib/payments";
 import { verifyWebhookSignature } from "@/lib/razorpay";
 
 type PaymentEntity = { id: string; order_id: string | null; status: string };
@@ -9,7 +11,7 @@ type WebhookEvent = {
 
 /**
  * Razorpay webhook (Dashboard → Settings → Webhooks).
- * Events: payment.captured, order.paid, payment.failed.
+ * Events: payment.authorized, payment.captured, order.paid, payment.failed.
  * This is the source of truth if the guest closes the tab before the browser confirms.
  */
 export async function POST(request: Request) {
@@ -33,6 +35,15 @@ export async function POST(request: Request) {
   if (orderId) {
     if ((event.event === "payment.captured" || event.event === "order.paid") && payment) {
       await markOrderPaid(orderId, payment.id);
+    } else if (event.event === "payment.authorized") {
+      // Accounts without auto-capture: capture now, or Razorpay refunds it after a few days.
+      const db = await getDb();
+      const [row] = await db
+        .select({ amountPaise: schema.contributions.amountPaise })
+        .from(schema.contributions)
+        .where(eq(schema.contributions.razorpayOrderId, orderId))
+        .limit(1);
+      if (row) await reconcileOrder(orderId, row.amountPaise);
     } else if (event.event === "payment.failed") {
       await markOrderFailed(orderId);
     }

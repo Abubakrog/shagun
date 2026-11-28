@@ -37,6 +37,7 @@ type RazorpaySuccess = {
 
 type RazorpayInstance = {
   open: () => void;
+  close: () => void;
   on: (event: "payment.failed", cb: (resp: { error: { description?: string } }) => void) => void;
 };
 
@@ -77,6 +78,7 @@ export function GiftFlow({
 }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [goalId, setGoalId] = useState<string>(goals[0]?.id ?? GENERAL);
   const [amount, setAmount] = useState<string>("2100");
   const [status, setStatus] = useState<"idle" | "creating" | "paying" | "verifying" | "demo">("idle");
@@ -124,7 +126,10 @@ export function GiftFlow({
   // Runs when the page is hidden by navigation or unmounted: never leave a modal open behind.
   useEffect(() => {
     const dialog = dialogRef.current;
-    return () => dialog?.close();
+    return () => {
+      dialog?.close();
+      if (pollRef.current) clearInterval(pollRef.current);
+    };
   }, []);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -183,6 +188,14 @@ export function GiftFlow({
 
     setStatus("paying");
     let failure: string | null = null;
+    // Once the outcome is known (handler, polling or dismiss) the others become no-ops.
+    let settled = false;
+    const settle = () => {
+      if (settled) return false;
+      settled = true;
+      stopPolling();
+      return true;
+    };
     // Hide our dialog so Razorpay's modal isn't stacked under the top layer.
     dialogRef.current?.close();
     const rzp = new window.Razorpay!({
@@ -199,11 +212,13 @@ export function GiftFlow({
       notes: { goal: order.goalTitle },
       theme: { color: "#141414" },
       handler: (resp: RazorpaySuccess) => {
+        if (!settle()) return;
         dialogRef.current?.showModal();
         void verify(resp);
       },
       modal: {
         ondismiss: () => {
+          if (!settle()) return;
           setStatus("idle");
           setError(failure ?? "Payment was cancelled. You can try again.");
           dialogRef.current?.showModal();
@@ -214,6 +229,40 @@ export function GiftFlow({
       failure = `${resp.error.description ?? "The payment failed."} No money was taken. You can try again.`;
     });
     rzp.open();
+
+    // Razorpay's screen can stall (notably on the UPI QR) after the payment succeeds or is
+    // blocked. Ask our server, which asks Razorpay, and resolve the checkout ourselves.
+    pollRef.current = setInterval(async () => {
+      try {
+        const res = await fetch("/api/contributions/status", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderId: order.orderId, contributionId: order.contributionId }),
+        });
+        const data = (await res.json()) as
+          | { status: "paid"; contributionId: string }
+          | { status: "pending" }
+          | { status: "failed"; reason: string };
+        if (data.status === "pending" || !settle()) return;
+        rzp.close();
+        if (data.status === "paid") {
+          dialogRef.current?.close();
+          setStatus("idle");
+          router.push(`/w/${slug}/thanks/${data.contributionId}`);
+        } else {
+          setStatus("idle");
+          setError(data.reason);
+          dialogRef.current?.showModal();
+        }
+      } catch {
+        // Network blip: try again on the next tick.
+      }
+    }, 4000);
+  }
+
+  function stopPolling() {
+    if (pollRef.current) clearInterval(pollRef.current);
+    pollRef.current = null;
   }
 
   return (
