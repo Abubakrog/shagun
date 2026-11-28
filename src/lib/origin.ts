@@ -1,10 +1,11 @@
 import "server-only";
 import { headers } from "next/headers";
-import { appUrl } from "./brand";
+import { appUrl, configuredAppUrl } from "./brand";
 
-/** Public origin for share links. Prefers NEXT_PUBLIC_APP_URL, falls back to the request host. */
+/** Public origin for share links and QR codes. Prefers the configured URL, else the request host. */
 export async function getOrigin() {
-  if (process.env.NEXT_PUBLIC_APP_URL) return appUrl();
+  const configured = configuredAppUrl();
+  if (configured) return configured;
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   if (!host) return appUrl();

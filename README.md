@@ -49,7 +49,9 @@ Test cards and UPI IDs: https://razorpay.com/docs/payments/payments/test-card-up
 
 1. Create a Supabase project and copy the **transaction pooler** connection string
    (Project settings → Database, port 6543) into `DATABASE_URL`. Tables are created automatically on first request.
-2. Set `SESSION_SECRET` (32+ random chars), `NEXT_PUBLIC_APP_URL`, and the Razorpay variables.
+2. Set `SESSION_SECRET` (32+ random chars) and the Razorpay variables. Set `APP_URL` to your
+   public URL (e.g. `https://shagun.in`) if you use a custom domain; on Vercel it otherwise
+   defaults to the project's production domain.
 3. Deploy to Vercel. Switch to Razorpay **live** keys only after your account is activated.
 
 ## Features
