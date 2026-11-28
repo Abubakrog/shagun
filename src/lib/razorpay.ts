@@ -10,6 +10,17 @@ import { createHmac, timingSafeEqual } from "node:crypto";
  */
 export type PaymentMode = "razorpay" | "demo" | "off";
 
+/**
+ * Master switch for the Razorpay checkout button. Off while Razorpay reviews the website
+ * (payments from unregistered domains are blocked). Set back to `true` once approved.
+ */
+export const RAZORPAY_CHECKOUT_ENABLED = false;
+
+/** Whether guests should be offered Razorpay checkout (cards, netbanking, wallets). */
+export function razorpayCheckoutEnabled() {
+  return RAZORPAY_CHECKOUT_ENABLED && paymentMode() !== "off";
+}
+
 export function paymentMode(): PaymentMode {
   if (process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET) return "razorpay";
   if (process.env.NODE_ENV !== "production") return "demo";

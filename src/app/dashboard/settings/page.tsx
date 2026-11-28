@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { SettingsForm } from "@/components/settings-form";
 import { requireWishlist } from "@/lib/data";
 import { getOrigin } from "@/lib/origin";
-import { isTestKey, paymentMode } from "@/lib/razorpay";
+import { RAZORPAY_CHECKOUT_ENABLED, isTestKey, paymentMode } from "@/lib/razorpay";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -35,7 +35,9 @@ export default async function SettingsPage() {
       <section className="card p-5 sm:p-6">
         <h2 className="font-semibold">Payments</h2>
         <p className="mt-1 text-sm text-ink-2">
-          {mode === "razorpay"
+          {!RAZORPAY_CHECKOUT_ENABLED
+            ? "Card and netbanking payments are switched off for now. Guests pay you by direct UPI. Add your UPI ID above."
+            : mode === "razorpay"
             ? isTestKey()
               ? "Connected to Razorpay in test mode. No real money moves."
               : "Connected to Razorpay. Guests pay by UPI, card, netbanking or wallet."

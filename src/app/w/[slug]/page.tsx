@@ -8,7 +8,7 @@ import { Logo } from "@/components/logo";
 import { APP_NAME } from "@/lib/brand";
 import { getPublicWishlist } from "@/lib/data";
 import { coupleName, daysUntil, formatINR, formatWeddingDate, relativeTime } from "@/lib/format";
-import { paymentMode } from "@/lib/razorpay";
+import { razorpayCheckoutEnabled } from "@/lib/razorpay";
 
 export async function generateMetadata({ params }: PageProps<"/w/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -34,7 +34,7 @@ export default async function WishlistPage({ params }: PageProps<"/w/[slug]">) {
   const now = new Date();
   const days = daysUntil(wishlist.weddingDate, now);
   const date = formatWeddingDate(wishlist.weddingDate);
-  const razorpayEnabled = paymentMode() !== "off";
+  const razorpayEnabled = razorpayCheckoutEnabled();
   const upiEnabled = Boolean(wishlist.upiId);
   const accepting = wishlist.isPublished && (razorpayEnabled || upiEnabled);
   const blessings = messages.filter((m) => m.message.trim().length > 0);

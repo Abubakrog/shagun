@@ -4,7 +4,12 @@ import { getDb, schema } from "@/db";
 import { coupleName } from "@/lib/format";
 import { MAX_GIFT_RUPEES as MAX_RUPEES, MIN_GIFT_RUPEES as MIN_RUPEES } from "@/lib/limits";
 import QRCode from "qrcode";
-import { createRazorpayOrder, paymentMode, razorpayKeyId } from "@/lib/razorpay";
+import {
+  createRazorpayOrder,
+  paymentMode,
+  razorpayCheckoutEnabled,
+  razorpayKeyId,
+} from "@/lib/razorpay";
 import { buildUpiUri, upiReference } from "@/lib/upi";
 
 const { wishlists, goals, contributions } = schema;
@@ -56,7 +61,7 @@ export async function POST(request: Request) {
   if (input.method === "upi" && !wishlist.upiId) {
     return Response.json({ error: "The couple hasn't set up UPI payments." }, { status: 400 });
   }
-  if (input.method === "razorpay" && mode === "off") {
+  if (input.method === "razorpay" && !razorpayCheckoutEnabled()) {
     return Response.json({ error: "Card payments are not set up yet." }, { status: 503 });
   }
 
