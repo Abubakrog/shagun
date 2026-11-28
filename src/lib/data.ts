@@ -110,6 +110,19 @@ export async function listContributions(
   return rows.map((r) => ({ ...r.c, goalTitle: r.goalTitle }));
 }
 
+/** Direct-UPI gifts guests say they've paid, waiting for the couple to confirm. */
+export async function listPendingUpi(wishlistId: string): Promise<ContributionRow[]> {
+  const db = await getDb();
+  const rows = await db
+    .select({ c: contributions, goalTitle: goals.title })
+    .from(contributions)
+    .leftJoin(goals, eq(goals.id, contributions.goalId))
+    .where(and(eq(contributions.wishlistId, wishlistId), eq(contributions.status, "pledged")))
+    .orderBy(desc(contributions.createdAt))
+    .limit(500);
+  return rows.map((r) => ({ ...r.c, goalTitle: r.goalTitle }));
+}
+
 export type PublicMessage = {
   id: string;
   name: string;

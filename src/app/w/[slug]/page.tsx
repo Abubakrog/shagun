@@ -34,7 +34,9 @@ export default async function WishlistPage({ params }: PageProps<"/w/[slug]">) {
   const now = new Date();
   const days = daysUntil(wishlist.weddingDate, now);
   const date = formatWeddingDate(wishlist.weddingDate);
-  const accepting = wishlist.isPublished && paymentMode() !== "off";
+  const razorpayEnabled = paymentMode() !== "off";
+  const upiEnabled = Boolean(wishlist.upiId);
+  const accepting = wishlist.isPublished && (razorpayEnabled || upiEnabled);
   const blessings = messages.filter((m) => m.message.trim().length > 0);
   const DOTS = Math.max(40, Math.min(200, Math.ceil(totals.guests / 20) * 20 + 20));
 
@@ -95,6 +97,8 @@ export default async function WishlistPage({ params }: PageProps<"/w/[slug]">) {
             slug={wishlist.slug}
             couple={name}
             accepting={accepting}
+            razorpayEnabled={razorpayEnabled}
+            upiEnabled={upiEnabled}
             goals={goals.map((g) => ({
               id: g.id,
               title: g.title,

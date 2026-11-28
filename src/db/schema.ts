@@ -30,6 +30,7 @@ export const wishlists = pgTable("wishlists", {
   weddingDate: date("wedding_date"),
   city: text("city").notNull().default(""),
   story: text("story").notNull().default(""),
+  upiId: text("upi_id").notNull().default(""),
   isPublished: boolean("is_published").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -52,7 +53,9 @@ export const goals = pgTable(
   (t) => [index("goals_wishlist_idx").on(t.wishlistId, t.position)],
 );
 
-export type ContributionStatus = "created" | "paid" | "failed";
+/** pledged = guest says they paid by UPI; the couple hasn't confirmed it yet. */
+export type ContributionStatus = "created" | "paid" | "failed" | "pledged";
+export type PaymentMethod = "razorpay" | "upi";
 
 export const contributions = pgTable(
   "contributions",
@@ -69,6 +72,8 @@ export const contributions = pgTable(
     isAnonymous: boolean("is_anonymous").notNull().default(false),
     hideAmount: boolean("hide_amount").notNull().default(false),
     status: text("status").$type<ContributionStatus>().notNull().default("created"),
+    method: text("method").$type<PaymentMethod>().notNull().default("razorpay"),
+    upiRef: text("upi_ref").notNull().default(""),
     razorpayOrderId: text("razorpay_order_id").unique(),
     razorpayPaymentId: text("razorpay_payment_id").unique(),
     thankedAt: timestamp("thanked_at", { withTimezone: true }),

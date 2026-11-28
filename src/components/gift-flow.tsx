@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, LoaderCircle, Lock, X } from "lucide-react";
+import { Check, Copy, Heart, LoaderCircle, Lock, Smartphone, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { formatINR, percent } from "@/lib/format";
@@ -25,6 +25,18 @@ type OrderResponse = {
   amountPaise: number;
   currency: "INR";
   contributionId: string;
+  couple: string;
+  goalTitle: string;
+};
+
+type UpiOrder = {
+  mode: "upi";
+  contributionId: string;
+  amountPaise: number;
+  upiId: string;
+  upiUri: string;
+  qrSvg: string;
+  reference: string;
   couple: string;
   goalTitle: string;
 };
@@ -70,22 +82,33 @@ export function GiftFlow({
   couple,
   goals,
   accepting,
+  razorpayEnabled,
+  upiEnabled,
 }: {
   slug: string;
   couple: string;
   goals: PublicGoal[];
   accepting: boolean;
+  /** Razorpay checkout (cards, netbanking, UPI) — live/test keys or local demo mode. */
+  razorpayEnabled: boolean;
+  /** Direct UPI to the couple's own UPI ID. */
+  upiEnabled: boolean;
 }) {
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [goalId, setGoalId] = useState<string>(goals[0]?.id ?? GENERAL);
   const [amount, setAmount] = useState<string>("2100");
-  const [status, setStatus] = useState<"idle" | "creating" | "paying" | "verifying" | "demo">("idle");
+  const [status, setStatus] = useState<
+    "idle" | "creating" | "paying" | "verifying" | "demo" | "upi" | "upi-confirming"
+  >("idle");
   const [error, setError] = useState<string | null>(null);
   const [demoOrder, setDemoOrder] = useState<OrderResponse | null>(null);
+  const [upiOrder, setUpiOrder] = useState<UpiOrder | null>(null);
+  const [upiRef, setUpiRef] = useState("");
+  const [upiCopied, setUpiCopied] = useState(false);
 
-  const busy = status !== "idle" && status !== "demo";
+  const busy = status !== "idle" && status !== "demo" && status !== "upi";
   const amountNum = Number(amount.replace(/[^\d]/g, ""));
   const selectedGoal = goals.find((g) => g.id === goalId);
 
@@ -94,7 +117,33 @@ export function GiftFlow({
     setError(null);
     setStatus("idle");
     setDemoOrder(null);
+    setUpiOrder(null);
+    setUpiRef("");
     dialogRef.current?.showModal();
+  }
+
+  async function confirmUpiPaid() {
+    if (!upiOrder) return;
+    setError(null);
+    setStatus("upi-confirming");
+    try {
+      const res = await fetch("/api/contributions/upi-paid", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contributionId: upiOrder.contributionId, upiRef }),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
+    } catch (err) {
+      setStatus("upi");
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+      return;
+    }
+    dialogRef.current?.close();
+    const id = upiOrder.contributionId;
+    setStatus("idle");
+    setUpiOrder(null);
+    router.push(`/w/${slug}/thanks/${id}`);
   }
 
   function close() {
@@ -136,6 +185,9 @@ export function GiftFlow({
     e.preventDefault();
     setError(null);
     const form = new FormData(e.currentTarget);
+    const submitter = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const method: "upi" | "razorpay" =
+      submitter?.value === "upi" || (!razorpayEnabled && upiEnabled) ? "upi" : "razorpay";
 
     if (!Number.isInteger(amountNum) || amountNum < MIN_GIFT_RUPEES) {
       setError(`The smallest gift is ₹${MIN_GIFT_RUPEES}.`);
@@ -147,7 +199,7 @@ export function GiftFlow({
     }
 
     setStatus("creating");
-    let order: OrderResponse;
+    let order: OrderResponse | UpiOrder;
     try {
       const res = await fetch("/api/contributions", {
         method: "POST",
@@ -161,14 +213,22 @@ export function GiftFlow({
           message: String(form.get("message") ?? ""),
           isAnonymous: form.get("isAnonymous") === "on",
           hideAmount: form.get("hideAmount") === "on",
+          method,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Something went wrong.");
-      order = data as OrderResponse;
+      order = data as OrderResponse | UpiOrder;
     } catch (err) {
       setStatus("idle");
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      return;
+    }
+
+    if (order.mode === "upi") {
+      setUpiOrder(order);
+      setUpiRef("");
+      setStatus("upi");
       return;
     }
 
@@ -365,8 +425,110 @@ export function GiftFlow({
                 Back
               </button>
             </div>
-          ) : (
-            <form onSubmit={onSubmit} className="mt-5 space-y-5">
+          ) : null}
+
+          {(status === "upi" || status === "upi-confirming") && upiOrder ? (
+            <div className="mt-5 space-y-4">
+              <div className="rounded-2xl border border-line p-5 text-center">
+                <p className="eyebrow">Pay {upiOrder.couple} by UPI</p>
+                <p className="mt-1 text-3xl font-semibold tabular-nums">{formatINR(upiOrder.amountPaise)}</p>
+
+                <a href={upiOrder.upiUri} className="btn btn-primary mt-4 w-full sm:hidden">
+                  <Smartphone className="size-4" /> Open UPI app
+                </a>
+
+                <div
+                  role="img"
+                  aria-label={`UPI QR code to pay ${formatINR(upiOrder.amountPaise)}`}
+                  className="mx-auto mt-4 size-44 rounded-xl border border-line bg-white p-3 [&_svg]:h-full [&_svg]:w-full"
+                  dangerouslySetInnerHTML={{ __html: upiOrder.qrSvg }}
+                />
+                <p className="mt-2 text-sm text-muted">
+                  <span className="hidden sm:inline">Scan with any UPI app: GPay, PhonePe, Paytm, BHIM.</span>
+                  <span className="sm:hidden">Or scan this from another phone.</span>
+                </p>
+
+                <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-bg px-3.5 py-2.5 text-left">
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted">UPI ID</p>
+                    <p className="truncate font-mono text-sm">{upiOrder.upiId}</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm shrink-0"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(upiOrder.upiId);
+                        setUpiCopied(true);
+                        setTimeout(() => setUpiCopied(false), 1800);
+                      } catch {
+                        window.prompt("Copy this UPI ID", upiOrder.upiId);
+                      }
+                    }}
+                  >
+                    {upiCopied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                    {upiCopied ? "Copied" : "Copy"}
+                  </button>
+                </div>
+                <p className="mt-2 text-xs text-muted">
+                  Paying manually? Add <span className="font-mono">{upiOrder.reference}</span> in the note so{" "}
+                  {upiOrder.couple} can match it.
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="upiref" className="label">
+                  UPI reference number <span className="font-normal text-muted">(optional)</span>
+                </label>
+                <input
+                  id="upiref"
+                  inputMode="numeric"
+                  className="field font-mono tabular-nums"
+                  placeholder="12-digit number from your UPI app"
+                  value={upiRef}
+                  onChange={(e) => setUpiRef(e.target.value.replace(/\D/g, "").slice(0, 12))}
+                />
+                <p className="mt-1.5 text-sm text-muted">Helps the couple find your payment quickly.</p>
+              </div>
+
+              {error && (
+                <p role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-sm text-danger">
+                  {error}
+                </p>
+              )}
+
+              <button
+                type="button"
+                className="btn btn-primary w-full"
+                disabled={status === "upi-confirming"}
+                onClick={confirmUpiPaid}
+              >
+                {status === "upi-confirming" && <LoaderCircle className="size-4 animate-spin" />}
+                I&rsquo;ve paid
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost w-full"
+                disabled={status === "upi-confirming"}
+                onClick={() => {
+                  setStatus("idle");
+                  setError(null);
+                }}
+              >
+                Back
+              </button>
+              <p className="text-center text-xs text-muted">
+                Goes straight to {upiOrder.couple}&rsquo;s bank account. It shows on the wishlist once they confirm it.
+              </p>
+            </div>
+          ) : null}
+
+          {/* Hidden, not unmounted, during the UPI/demo steps so "Back" keeps what was typed. */}
+          <form
+            onSubmit={onSubmit}
+            hidden={status === "demo" || status === "upi" || status === "upi-confirming"}
+            className="mt-5 space-y-5"
+          >
               {goals.length > 0 && (
                 <div>
                   <label htmlFor="goal" className="label">
@@ -460,21 +622,46 @@ export function GiftFlow({
                 </p>
               )}
 
-              <button type="submit" className="btn btn-primary w-full" disabled={busy}>
-                {busy && <LoaderCircle className="size-4 animate-spin" />}
-                {status === "creating"
-                  ? "Starting checkout…"
-                  : status === "verifying"
-                    ? "Confirming payment…"
-                    : status === "paying"
-                      ? "Waiting for payment…"
-                      : `Give ${amountNum >= 1 ? formatINR(amountNum * 100) : "gift"}`}
-              </button>
-              <p className="flex items-center justify-center gap-1.5 text-xs text-muted">
-                <Lock className="size-3" /> Secure payment by Razorpay · UPI, cards, netbanking
+              {busy ? (
+                <button type="button" className="btn btn-primary w-full" disabled>
+                  <LoaderCircle className="size-4 animate-spin" />
+                  {status === "creating"
+                    ? "Starting payment…"
+                    : status === "verifying"
+                      ? "Confirming payment…"
+                      : "Waiting for payment…"}
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  {upiEnabled && (
+                    <button type="submit" name="pay" value="upi" className="btn btn-primary w-full">
+                      <Smartphone className="size-4" />
+                      {razorpayEnabled ? "Pay with UPI app" : `Give ${amountNum >= 1 ? formatINR(amountNum * 100) : "gift"} by UPI`}
+                    </button>
+                  )}
+                  {razorpayEnabled && (
+                    <button
+                      type="submit"
+                      name="pay"
+                      value="razorpay"
+                      className={`btn w-full ${upiEnabled ? "btn-ghost" : "btn-primary"}`}
+                    >
+                      {upiEnabled
+                        ? "Card, netbanking or wallet"
+                        : `Give ${amountNum >= 1 ? formatINR(amountNum * 100) : "gift"}`}
+                    </button>
+                  )}
+                </div>
+              )}
+              <p className="flex items-center justify-center gap-1.5 text-center text-xs text-muted">
+                <Lock className="size-3 shrink-0" />
+                {upiEnabled && razorpayEnabled
+                  ? "UPI goes straight to the couple · Cards via Razorpay"
+                  : upiEnabled
+                    ? "Paid directly to the couple's UPI ID"
+                    : "Secure payment by Razorpay · UPI, cards, netbanking"}
               </p>
-            </form>
-          )}
+          </form>
         </div>
       </dialog>
     </>

@@ -28,6 +28,7 @@ export default async function SettingsPage() {
           story: wishlist.story,
           slug: wishlist.slug,
           isPublished: wishlist.isPublished,
+          upiId: wishlist.upiId,
         }}
       />
 

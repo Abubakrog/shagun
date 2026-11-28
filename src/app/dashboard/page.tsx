@@ -4,7 +4,13 @@ import Link from "next/link";
 import { ProgressBar } from "@/components/progress-bar";
 import { PublishToggle } from "@/components/publish-toggle";
 import { ShareCard } from "@/components/share-card";
-import { getGoalsWithProgress, getWishlistTotals, listContributions, requireWishlist } from "@/lib/data";
+import {
+  getGoalsWithProgress,
+  getWishlistTotals,
+  listContributions,
+  listPendingUpi,
+  requireWishlist,
+} from "@/lib/data";
 import { coupleName, daysUntil, formatINR, formatWeddingDate, percent, relativeTime } from "@/lib/format";
 import { GoalIcon } from "@/lib/icons";
 import { getOrigin } from "@/lib/origin";
@@ -14,12 +20,13 @@ export const metadata: Metadata = { title: "Overview" };
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const { wishlist } = await requireWishlist();
-  const [goals, totals, recent, origin, sp] = await Promise.all([
+  const [goals, totals, recent, origin, sp, pendingUpi] = await Promise.all([
     getGoalsWithProgress(wishlist.id),
     getWishlistTotals(wishlist.id),
     listContributions(wishlist.id, { limit: 6 }),
     getOrigin(),
     searchParams,
+    listPendingUpi(wishlist.id),
   ]);
 
   const now = new Date();
@@ -41,6 +48,36 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             </p>
           </div>
         </div>
+      )}
+
+      {pendingUpi.length > 0 && (
+        <Link
+          href="/dashboard/gifts"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-accent bg-accent-soft/50 p-4 transition-colors hover:bg-accent-soft sm:p-5"
+        >
+          <span>
+            <span className="block font-medium">
+              {pendingUpi.length} UPI {pendingUpi.length === 1 ? "gift" : "gifts"} waiting for you to confirm
+            </span>
+            <span className="text-sm text-ink-2">
+              {formatINR(pendingUpi.reduce((s, c) => s + c.amountPaise, 0))} · check your bank, then confirm in Gifts
+            </span>
+          </span>
+          <ArrowRight className="size-4 shrink-0" />
+        </Link>
+      )}
+
+      {!wishlist.upiId && (
+        <Link
+          href="/dashboard/settings"
+          className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-line-strong px-4 py-3 text-sm text-ink-2 hover:border-ink"
+        >
+          <span>
+            <strong className="font-medium text-ink">Add your UPI ID</strong> so guests can pay straight to your bank,
+            with no fees.
+          </span>
+          <ArrowRight className="size-4 shrink-0" />
+        </Link>
       )}
 
       {mode === "demo" && (

@@ -8,6 +8,7 @@ import { getDb, schema } from "@/db";
 import { getWishlistForUser, requireUser } from "@/lib/data";
 import { RESERVED_SLUGS, SLUG_RE, slugify } from "@/lib/format";
 import { ICON_KEYS } from "@/lib/icons";
+import { UPI_ID_RE, normalizeUpiId } from "@/lib/upi";
 
 const { wishlists, goals, contributions } = schema;
 
@@ -39,6 +40,11 @@ const detailsSchema = z.object({
     .transform((v) => v || null),
   city: z.string().trim().max(60).default(""),
   story: z.string().trim().max(600, "Keep the note under 600 characters.").default(""),
+  upiId: z
+    .string()
+    .default("")
+    .transform(normalizeUpiId)
+    .refine((v) => v === "" || UPI_ID_RE.test(v), "That UPI ID doesn't look right. It's usually like name@okhdfcbank."),
 });
 
 const slugSchema = z
@@ -233,5 +239,26 @@ export async function setThanked(contributionId: string, thanked: boolean) {
     .update(contributions)
     .set({ thankedAt: thanked ? new Date() : null })
     .where(and(eq(contributions.id, contributionId), eq(contributions.wishlistId, wishlist.id)));
+  refresh();
+}
+
+/**
+ * The couple confirms (or rejects) a direct-UPI gift a guest marked as paid.
+ * Only confirmed gifts count towards goals and appear on the public page.
+ */
+export async function reviewUpiGift(contributionId: string, received: boolean) {
+  const { wishlist } = await requireOwnWishlist();
+  const db = await getDb();
+  await db
+    .update(contributions)
+    .set(received ? { status: "paid", paidAt: new Date() } : { status: "failed" })
+    .where(
+      and(
+        eq(contributions.id, contributionId),
+        eq(contributions.wishlistId, wishlist.id),
+        eq(contributions.method, "upi"),
+        eq(contributions.status, "pledged"),
+      ),
+    );
   refresh();
 }

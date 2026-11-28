@@ -72,7 +72,7 @@ export function SetupForm() {
   }
 
   return (
-    <form onSubmit={submitWithoutReset(action)} className="space-y-8">
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-8">
       <fieldset className="card space-y-4 p-5 sm:p-6">
         <legend className="sr-only">The couple</legend>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -102,6 +102,24 @@ export function SetupForm() {
             </label>
             <input id="city" name="city" className="field" placeholder="Jaipur" maxLength={60} />
           </div>
+        </div>
+        <div>
+          <label htmlFor="upiId" className="label">
+            Your UPI ID <span className="font-normal text-muted">(optional)</span>
+          </label>
+          <input
+            id="upiId"
+            name="upiId"
+            className="field font-mono"
+            placeholder="yourname@okhdfcbank"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={320}
+          />
+          <p className="mt-1.5 text-sm text-muted">
+            Lets guests pay straight to your bank from any UPI app. You can add it later in Settings.
+          </p>
         </div>
         <div>
           <label htmlFor="story" className="label">

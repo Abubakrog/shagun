@@ -1,15 +1,21 @@
-import { Download, EyeOff, UserRound } from "lucide-react";
+import { Download, EyeOff, Smartphone, UserRound } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ThankToggle } from "@/components/thank-toggle";
-import { listContributions, requireWishlist } from "@/lib/data";
+import { UpiReview } from "@/components/upi-review";
+import { listContributions, listPendingUpi, requireWishlist } from "@/lib/data";
 import { formatINR, relativeTime } from "@/lib/format";
+import { upiReference } from "@/lib/upi";
 
 export const metadata: Metadata = { title: "Gifts" };
 
 export default async function GiftsPage({ searchParams }: PageProps<"/dashboard/gifts">) {
   const { wishlist } = await requireWishlist();
-  const [{ filter }, all] = await Promise.all([searchParams, listContributions(wishlist.id)]);
+  const [{ filter }, all, pendingUpi] = await Promise.all([
+    searchParams,
+    listContributions(wishlist.id),
+    listPendingUpi(wishlist.id),
+  ]);
   const onlyUnthanked = filter === "unthanked";
   const rows = onlyUnthanked ? all.filter((c) => !c.thankedAt) : all;
   const unthanked = all.filter((c) => !c.thankedAt).length;
@@ -29,6 +35,39 @@ export default async function GiftsPage({ searchParams }: PageProps<"/dashboard/
         )}
       </div>
 
+      {pendingUpi.length > 0 && (
+        <section aria-labelledby="pending-upi-h" className="card border-accent bg-accent-soft/40">
+          <div className="border-b border-line p-5">
+            <h2 id="pending-upi-h" className="font-semibold">
+              {pendingUpi.length} UPI {pendingUpi.length === 1 ? "gift" : "gifts"} to confirm
+            </h2>
+            <p className="mt-1 text-sm text-ink-2">
+              These guests say they paid your UPI ID{wishlist.upiId && <> ({wishlist.upiId})</>}. Check your bank or UPI
+              app, then confirm. Only confirmed gifts count towards your goals.
+            </p>
+          </div>
+          <ul className="divide-y divide-line">
+            {pendingUpi.map((c) => (
+              <li key={c.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="font-semibold">
+                    {c.guestName} · <span className="tabular-nums">{formatINR(c.amountPaise)}</span>
+                  </p>
+                  <p className="mt-0.5 text-sm text-muted">
+                    {c.goalTitle ?? "General fund"} · {relativeTime(c.createdAt, now)}
+                  </p>
+                  <p className="mt-1 font-mono text-xs text-ink-2">
+                    Note: {upiReference(c.id)}
+                    {c.upiRef && <> · UPI ref {c.upiRef}</>}
+                  </p>
+                </div>
+                <UpiReview id={c.id} guest={c.guestName} amount={formatINR(c.amountPaise)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <div className="flex gap-2">
         <FilterLink href="/dashboard/gifts" active={!onlyUnthanked} label={`All · ${all.length}`} />
         <FilterLink href="/dashboard/gifts?filter=unthanked" active={onlyUnthanked} label={`To thank · ${unthanked}`} />
@@ -45,6 +84,7 @@ export default async function GiftsPage({ searchParams }: PageProps<"/dashboard/
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-semibold">{c.guestName}</span>
+                  {c.method === "upi" && <Badge icon={<Smartphone className="size-3" />} text="Direct UPI" />}
                   {c.isAnonymous && (
                     <Badge icon={<UserRound className="size-3" />} text="Anonymous to guests" />
                   )}

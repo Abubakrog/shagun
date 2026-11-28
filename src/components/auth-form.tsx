@@ -13,7 +13,7 @@ export function AuthForm({ mode }: { mode: "login" | "signup" }) {
   );
 
   return (
-    <form onSubmit={submitWithoutReset(action)} className="space-y-4">
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-4">
       {mode === "signup" && (
         <div>
           <label htmlFor="name" className="label">

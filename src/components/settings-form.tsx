@@ -13,13 +13,14 @@ type Values = {
   story: string;
   slug: string;
   isPublished: boolean;
+  upiId: string;
 };
 
 export function SettingsForm({ values, origin }: { values: Values; origin: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(updateWishlist, {});
 
   return (
-    <form onSubmit={submitWithoutReset(action)} className="space-y-6">
+    <form action={action} onSubmit={submitWithoutReset(action)} className="space-y-6">
       <section className="card space-y-4 p-5 sm:p-6">
         <h2 className="font-semibold">The couple</h2>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -45,6 +46,35 @@ export function SettingsForm({ values, origin }: { values: Values; origin: strin
         <div>
           <label htmlFor="story" className="label">Note for your guests</label>
           <textarea id="story" name="story" rows={4} className="field resize-none" defaultValue={values.story} maxLength={600} />
+        </div>
+      </section>
+
+      <section className="card space-y-4 p-5 sm:p-6">
+        <div>
+          <h2 className="font-semibold">Direct UPI</h2>
+          <p className="mt-1 text-sm text-ink-2">
+            Guests can pay straight to your bank account from any UPI app, with no fees. You confirm each gift in
+            Gifts once it arrives.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="upiId" className="label">
+            Your UPI ID <span className="font-normal text-muted">(leave empty to turn off)</span>
+          </label>
+          <input
+            id="upiId"
+            name="upiId"
+            className="field font-mono"
+            defaultValue={values.upiId}
+            placeholder="yourname@okhdfcbank"
+            autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={320}
+          />
+          <p className="mt-1.5 text-sm text-muted">
+            Find it in GPay, PhonePe or Paytm under your profile. Guests will see this ID.
+          </p>
         </div>
       </section>
 

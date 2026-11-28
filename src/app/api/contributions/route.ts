@@ -3,7 +3,9 @@ import { z } from "zod";
 import { getDb, schema } from "@/db";
 import { coupleName } from "@/lib/format";
 import { MAX_GIFT_RUPEES as MAX_RUPEES, MIN_GIFT_RUPEES as MIN_RUPEES } from "@/lib/limits";
+import QRCode from "qrcode";
 import { createRazorpayOrder, paymentMode, razorpayKeyId } from "@/lib/razorpay";
+import { buildUpiUri, upiReference } from "@/lib/upi";
 
 const { wishlists, goals, contributions } = schema;
 
@@ -20,15 +22,14 @@ const bodySchema = z.object({
   message: z.string().trim().max(500, "Keep your message under 500 characters.").default(""),
   isAnonymous: z.boolean().default(false),
   hideAmount: z.boolean().default(false),
+  method: z.enum(["razorpay", "upi"]).default("razorpay"),
 });
 
-/** Step 1 of checkout: record a pending contribution and create a Razorpay order for it. */
+/**
+ * Step 1 of checkout: record a pending contribution, then either create a Razorpay
+ * order for it or return a direct-UPI payment link + QR to the couple's own UPI ID.
+ */
 export async function POST(request: Request) {
-  const mode = paymentMode();
-  if (mode === "off") {
-    return Response.json({ error: "Payments are not set up yet." }, { status: 503 });
-  }
-
   let json: unknown;
   try {
     json = await request.json();
@@ -49,6 +50,14 @@ export async function POST(request: Request) {
     .limit(1);
   if (!wishlist || !wishlist.isPublished) {
     return Response.json({ error: "This wishlist isn't accepting gifts right now." }, { status: 404 });
+  }
+
+  const mode = paymentMode();
+  if (input.method === "upi" && !wishlist.upiId) {
+    return Response.json({ error: "The couple hasn't set up UPI payments." }, { status: 400 });
+  }
+  if (input.method === "razorpay" && mode === "off") {
+    return Response.json({ error: "Card payments are not set up yet." }, { status: 503 });
   }
 
   let goalTitle = "Where it's needed most";
@@ -74,8 +83,37 @@ export async function POST(request: Request) {
       amountPaise,
       isAnonymous: input.isAnonymous,
       hideAmount: input.hideAmount,
+      method: input.method,
     })
     .returning({ id: contributions.id });
+
+  if (input.method === "upi") {
+    const couple = coupleName(wishlist);
+    const reference = upiReference(contribution.id);
+    const upiUri = buildUpiUri({
+      upiId: wishlist.upiId,
+      payeeName: couple,
+      amountRupees: input.amount,
+      note: `Shagun for ${couple}`,
+      reference,
+    });
+    const qrSvg = await QRCode.toString(upiUri, {
+      type: "svg",
+      margin: 0,
+      color: { dark: "#141414", light: "#ffffff" },
+    });
+    return Response.json({
+      mode: "upi",
+      contributionId: contribution.id,
+      amountPaise,
+      upiId: wishlist.upiId,
+      upiUri,
+      qrSvg,
+      reference,
+      couple,
+      goalTitle,
+    });
+  }
 
   let orderId: string;
   try {

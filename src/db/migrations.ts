@@ -59,4 +59,21 @@ export const migrations: { id: string; sql: string }[] = [
       create index if not exists contributions_wishlist_status_idx on contributions (wishlist_id, status);
     `,
   },
+  {
+    id: "0002_direct_upi",
+    sql: `
+      alter table wishlists add column if not exists upi_id text not null default '';
+
+      alter table contributions add column if not exists method text not null default 'razorpay';
+      alter table contributions add column if not exists upi_ref text not null default '';
+      alter table contributions drop constraint if exists contributions_method_check;
+      alter table contributions add constraint contributions_method_check
+        check (method in ('razorpay', 'upi'));
+
+      -- 'pledged': guest says they paid by UPI; waiting for the couple to confirm.
+      alter table contributions drop constraint if exists contributions_status_check;
+      alter table contributions add constraint contributions_status_check
+        check (status in ('created', 'paid', 'failed', 'pledged'));
+    `,
+  },
 ];

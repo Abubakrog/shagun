@@ -1,4 +1,5 @@
 import { getCurrentUser, getWishlistForUser, listContributions } from "@/lib/data";
+import { upiReference } from "@/lib/upi";
 
 function csvCell(value: string | number) {
   let s = String(value);
@@ -14,7 +15,7 @@ export async function GET() {
   if (!wishlist) return new Response("Not found", { status: 404 });
 
   const rows = await listContributions(wishlist.id, { limit: 10_000 });
-  const header = ["Date", "Name", "Email", "Goal", "Amount (INR)", "Message", "Anonymous", "Amount hidden", "Thanked", "Payment ID"];
+  const header = ["Date", "Name", "Email", "Goal", "Amount (INR)", "Message", "Anonymous", "Amount hidden", "Thanked", "Method", "Payment ID / UPI ref"];
   const lines = rows.map((c) =>
     [
       (c.paidAt ?? c.createdAt).toISOString(),
@@ -26,7 +27,8 @@ export async function GET() {
       c.isAnonymous ? "yes" : "no",
       c.hideAmount ? "yes" : "no",
       c.thankedAt ? "yes" : "no",
-      c.razorpayPaymentId ?? "",
+      c.method === "upi" ? "Direct UPI" : "Razorpay",
+      c.method === "upi" ? c.upiRef || upiReference(c.id) : (c.razorpayPaymentId ?? ""),
     ]
       .map(csvCell)
       .join(","),

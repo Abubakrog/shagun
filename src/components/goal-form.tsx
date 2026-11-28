@@ -38,7 +38,7 @@ export function GoalForm({
   const uid = v.id ?? "new";
 
   return (
-    <form ref={formRef} onSubmit={submitWithoutReset(action)} className="space-y-4">
+    <form ref={formRef} action={action} onSubmit={submitWithoutReset(action)} className="space-y-4">
       {v.id && <input type="hidden" name="goalId" value={v.id} />}
       <div className="grid gap-4 sm:grid-cols-[1fr_180px]">
         <div>
